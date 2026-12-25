@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AO3 HTML → EPUB Converter</title>
+  <!-- Tailwind CSS for clean, responsive mobile-first styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- JSZip for generating valid EPUB 3 archives directly in the browser -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #faf8f5;
+      color: #2c2825;
+    }
+    .font-serif-literary {
+      font-family: 'Newsreader', Georgia, serif;
+    }
+    .drop-zone-active {
+      border-color: #8b3a3a !important;
+      background-color: #f4ecea !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-[#e9d5d2] selection:text-[#4a1c1c]">
+  <!-- Main Container -->
+  <main class="mx-auto max-w-2xl px-4 py-8 sm:px-6 sm:py-12">
+    <!-- Header -->
+    <header class="mb-8 text-center">
+      <div class="mb-3 inline-flex items-center gap-2 rounded-full border border-[#e6dfd5] bg-white px-3.5 py-1 text-xs font-medium tracking-wide text-[#7c6f64] shadow-sm">
+        <span class="h-1.5 w-1.5 rounded-full bg-[#8b3a3a]"></span>
+        UTF-8 SAFE · ENGLISH EPUB 3
+      </div>
+      <h1 class="font-serif-literary text-3xl font-semibold tracking-tight text-[#1f1c19] sm:text-4xl">
+        AO3 HTML to EPUB
+      </h1>
+      <p class="mt-2 text-sm text-[#6b6056] sm:text-base">
+        Convert downloaded Archive of Our Own HTML files cleanly on your iPhone or desktop—preserving curly quotes, em-dashes, italics, and accents.
+      </p>
+    </header>
+
+    <!-- Upload / Drop Zone -->
+    <section class="rounded-2xl border border-[#e6dfd5] bg-white p-5 shadow-sm sm:p-6">
+      <label
+        id="dropZone"
+        for="fileInput"
+        class="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#d7cdc0] bg-[#fcfaf7] px-4 py-9 text-center transition hover:border-[#b98b85] hover:bg-[#f8f3ef]"
+      >
+        <svg class="mb-3 h-9 w-9 text-[#8b3a3a]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z" />
+        </svg>
+        <span class="text-sm font-medium text-[#2c2825] sm:text-base">
+          Tap to choose an AO3 <code class="rounded bg-[#efe9e1] px-1.5 py-0.5 text-xs">.html</code> file
+        </span>
+        <span class="mt-1 text-xs text-[#7c6f64]">
+          Works with the iPhone Files app · Or drag &amp; drop here on desktop
+        </span>
+        <input
+          id="fileInput"
+          type="file"
+          accept=".html,.htm,text/html"
+          class="hidden"
+        />
+      </label>
+
+      <!-- Custom Error / Notice Banner (never uses alert()) -->
+      <div id="noticeBox" class="mt-4 hidden rounded-xl border px-4 py-3 text-sm"></div>
+    </section>
+
+    <!-- Parsed Metadata & Preview Card -->
+    <section id="editorSection" class="mt-6 hidden space-y-5 rounded-2xl border border-[#e6dfd5] bg-white p-5 shadow-sm sm:p-6">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#efe9e1] pb-4">
+        <div>
+          <h2 class="font-serif-literary text-xl font-semibold text-[#1f1c19]">Book Details</h2>
+          <p class="text-xs text-[#7c6f64]">Review or edit metadata before generating your EPUB.</p>
+        </div>
+        <button
+          id="resetBtn"
+          type="button"
+          class="rounded-lg border border-[#e0d6c9] px-3 py-1.5 text-xs font-medium text-[#6b6056] transition hover:bg-[#f6f1eb]"
+        >
+          Load another file
+        </button>
+      </div>
+
+      <!-- Editable Metadata Fields -->
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div class="sm:col-span-2">
+          <label for="metaTitle" class="mb-1 block text-xs font-medium uppercase tracking-wider text-[#7c6f64]">Title</label>
+          <input
+            id="metaTitle"
+            type="text"
+            class="w-full rounded-xl border border-[#dfd6c9] bg-[#fcfaf7] px-3.5 py-2.5 text-sm text-[#1f1c19] outline-none transition focus:border-[#8b3a3a] focus:bg-white focus:ring-2 focus:ring-[#8b3a3a]/15"
+            placeholder="Story Title"
+          />
+        </div>
+        <div>
+          <label for="metaAuthor" class="mb-1 block text-xs font-medium uppercase tracking-wider text-[#7c6f64]">Author</label>
+          <input
+            id="metaAuthor"
+            type="text"
+            class="w-full rounded-xl border border-[#dfd6c9] bg-[#fcfaf7] px-3.5 py-2.5 text-sm text-[#1f1c19] outline-none transition focus:border-[#8b3a3a] focus:bg-white focus:ring-2 focus:ring-[#8b3a3a]/15"
+            placeholder="Author Name"
+          />
+        </div>
+        <div>
+          <label for="metaFilename" class="mb-1 block text-xs font-medium uppercase tracking-wider text-[#7c6f64]">Output Filename</label>
+          <div class="flex items-center rounded-xl border border-[#dfd6c9] bg-[#fcfaf7] focus-within:border-[#8b3a3a] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#8b3a3a]/15">
+            <input
+              id="metaFilename"
+              type="text"
+              class="w-full rounded-l-xl bg-transparent px-3.5 py-2.5 text-sm text-[#1f1c19] outline-none"
+              placeholder="my-fic"
+            />
+            <span class="pr-3.5 text-xs font-medium text-[#8a7d71]">.epub</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Stats Preview -->
+      <div class="grid grid-cols-3 gap-3 rounded-xl bg-[#faf6f0] p-4 text-center">
+        <div>
+          <div id="statChapters" class="font-serif-literary text-2xl font-semibold text-[#8b3a3a]">0</div>
+          <div class="mt-0.5 text-[11px] font-medium uppercase tracking-wide text-[#7c6f64]">Chapters</div>
+        </div>
+        <div>
+          <div id="statWords" class="font-serif-literary text-2xl font-semibold text-[#2c2825]">0</div>
+          <div class="mt-0.5 text-[11px] font-medium uppercase tracking-wide text-[#7c6f64]">Est. Words</div>
+        </div>
+        <div>
+          <div id="statIntro" class="font-serif-literary text-2xl font-semibold text-[#2c2825]">Yes</div>
+          <div class="mt-0.5 text-[11px] font-medium uppercase tracking-wide text-[#7c6f64]">Info Page</div>
+        </div>
+      </div>
+
+      <!-- Typography Options -->
+      <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#efe9e1] bg-[#fcfaf7] px-4 py-3">
+        <label class="flex cursor-pointer items-center gap-2.5 text-sm text-[#4a4139]">
+          <input id="optIncludeIntro" type="checkbox" checked class="h-4 w-4 rounded border-[#cbbeb0] text-[#8b3a3a] focus:ring-[#8b3a3a]" />
+          Include AO3 Summary &amp; Tags page
+        </label>
+        <label class="flex cursor-pointer items-center gap-2.5 text-sm text-[#4a4139]">
+          <input id="optIndent" type="checkbox" class="h-4 w-4 rounded border-[#cbbeb0] text-[#8b3a3a] focus:ring-[#8b3a3a]" />
+          Indent paragraphs (book style)
+        </label>
+      </div>
+
+      <!-- Primary Convert Action -->
+      <button
+        id="convertBtn"
+        type="button"
+        class="flex w-full items-center justify-center gap-2 rounded-xl bg-[#8b3a3a] px-5 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#732f2f] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 sm:text-base"
+      >
+        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+        </svg>
+        Convert &amp; Download EPUB
+      </button>
+
+      <!-- Status & Character Sanity Log -->
+      <div class="rounded-xl border border-[#efe9e1] bg-[#faf8f5] p-3.5">
+        <div class="mb-2 flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-[#7c6f64]">Conversion Log</span>
+          <span class="rounded bg-[#e8f0e8] px-2 py-0.5 text-[10px] font-semibold text-[#2f5d32]">UTF-8 · en</span>
+        </div>
+        <ul id="statusLog" class="space-y-1 text-xs leading-relaxed text-[#5c5249]"></ul>
+      </div>
+    </section>
+
+    <!-- Footer Note -->
+    <footer class="mt-8 text-center text-xs text-[#8d8176]">
+      Runs 100% locally in your browser. Your files are never uploaded to any server.
+    </footer>
+  </main>
+
+  <script>
+    // -------------------------------------------------------------------------
+    // State
+    // -------------------------------------------------------------------------
+    let parsedBook = null;
+
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const noticeBox = document.getElementById('noticeBox');
+    const editorSection = document.getElementById('editorSection');
+    const metaTitle = document.getElementById('metaTitle');
+    const metaAuthor = document.getElementById('metaAuthor');
+    const metaFilename = document.getElementById('metaFilename');
+    const statChapters = document.getElementById('statChapters');
+    const statWords = document.getElementById('statWords');
+    const statIntro = document.getElementById('statIntro');
+    const optIncludeIntro = document.getElementById('optIncludeIntro');
+    const optIndent = document.getElementById('optIndent');
+    const convertBtn = document.getElementById('convertBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const statusLog = document.getElementById('statusLog');
+
+    // -------------------------------------------------------------------------
+    // UI Helpers
+    // -------------------------------------------------------------------------
+    function showNotice(message, type = 'info') {
+      noticeBox.classList.remove('hidden', 'border-red-200', 'bg-red-50', 'text-red-800', 'border-emerald-200', 'bg-emerald-50', 'text-emerald-800', 'border-[#e6dfd5]', 'bg-[#faf6f0]', 'text-[#5c5249]');
+      if (type === 'error') {
+        noticeBox.classList.add('border-red-200', 'bg-red-50', 'text-red-800');
+      } else if (type === 'success') {
+        noticeBox.classList.add('border-emerald-200', 'bg-emerald-50', 'text-emerald-800');
+      } else {
+        noticeBox.classList.add('border-[#e6dfd5]', 'bg-[#faf6f0]', 'text-[#5c5249]');
+      }
+      noticeBox.textContent = message;
+    }
+
+    function clearNotice() {
+      noticeBox.classList.add('hidden');
+      noticeBox.textContent = '';
+    }
+
+    function addLog(message) {
+      const li = document.createElement('li');
+      li.textContent = '• ' + message;
+      statusLog.appendChild(li);
+    }
+
+    function clearLog() {
+      statusLog.innerHTML = '';
+    }
+
+    function sanitizeFilename(name) {
+      return (name || 'ao3-story')
+        .replace(/[<>:"/\\|?*\x00-\x1F]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 100) || 'ao3-story';
+    }
+
+    // Only escape &, <, > for XHTML text content (leaves ' and " untouched!)
+    function escapeXmlText(str) {
+      if (str == null) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    // Escape &, <, >, ", ' ONLY for HTML/XML attribute values (like href="...")
+    function escapeXmlAttr(str) {
+      if (str == null) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+    }
+
+    // Keep escapeXml as an alias for escapeXmlText so all text/metadata calls work safely
+    function escapeXml(str) {
+      return escapeXmlText(str);
+    }
+
+    function generateUuid() {
+      if (crypto && typeof crypto.randomUUID === 'function') {
+        return 'urn:uuid:' + crypto.randomUUID();
+      }
+      return 'urn:uuid:' + 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+        const r = Math.random() * 16 | 0;
+        const v = c === 'x' ? r : (r & 0x3 | 0x8);
+        return v.toString(16);
+      });
+    }
+
+    function countWords(text) {
+      const cleaned = (text || '').trim();
+      if (!cleaned) return 0;
+      return cleaned.split(/\s+/).filter(Boolean).length;
+    }
+
+    // -------------------------------------------------------------------------
+    // Safe DOM-to-XHTML Serializer (preserves UTF-8, italics, bold, breaks, etc.)
+    // -------------------------------------------------------------------------
+    const ALLOWED_TAGS = new Set([
+      'p', 'br', 'hr', 'em', 'i', 'strong', 'b', 'u', 's', 'del', 'sub', 'sup',
+      'blockquote', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+      'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'pre', 'code', 'span', 'div', 'a', 'small', 'center'
+    ]);
+
+    const VOID_TAGS = new Set(['br', 'hr']);
+
+    function serializeNodeToXhtml(node) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        // Strictly preserve all UTF-8 characters (', ", ’, “, ”, —, …, é, etc.)
+        return escapeXmlText(node.nodeValue);
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) {
+        return '';
+      }
+
+      const rawTag = node.tagName.toLowerCase();
+      // Drop scripts, styles, hidden landmarks, and chapter navigation links
+      if (rawTag === 'script' || rawTag === 'style' || rawTag === 'noscript') {
+        return '';
+      }
+      if (node.classList.contains('landmark') || (node.classList.contains('chapter') && node.classList.contains('actions'))) {
+        return '';
+      }
+
+      const inner = Array.from(node.childNodes).map(serializeNodeToXhtml).join('');
+
+      if (!ALLOWED_TAGS.has(rawTag)) {
+        return inner;
+      }
+
+      const tag = rawTag === 'center' ? 'div' : rawTag;
+      if (VOID_TAGS.has(tag)) {
+        return `<${tag}/>`;
+      }
+
+      // Preserve safe href on links and clean class attributes for styling
+      let attrs = '';
+      if (tag === 'a') {
+        const href = node.getAttribute('href');
+        if (href && /^(https?:\/\/|mailto:|#)/i.test(href.trim())) {
+          attrs += ` href="${escapeXmlAttr(href.trim())}"`;
+        } else {
+          return inner;
+        }
+      }
+      if (rawTag === 'center') {
+        attrs += ' class="center"';
+      }
+
+      // Avoid empty wrapper clutter except paragraphs/divs used for spacing
+      if (!inner.trim() && (tag === 'span' || tag === 'em' || tag === 'i' || tag === 'strong' || tag === 'b')) {
+        return '';
+      }
+
+      return `<${tag}${attrs}>${inner}</${tag}>`;
+    }
+
+    function nodesToXhtml(container) {
+      if (!container) return '';
+      return Array.from(container.childNodes).map(serializeNodeToXhtml).join('\n');
+    }
+
+    // -------------------------------------------------------------------------
+    // AO3 HTML Parser
+    // -------------------------------------------------------------------------
+    function parseAo3Html(htmlString, originalFileName) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(htmlString, 'text/html');
+
+      // 1. Extract Title
+      let title = '';
+      const titleCandidates = [
+        '#preface h1',
+        'h2.title.heading',
+        'h1.title',
+        '#workskin h2.title',
+        '.preface h1',
+        'h1',
+        'title'
+      ];
+      for (const sel of titleCandidates) {
+        const el = doc.querySelector(sel);
+        if (el && el.textContent.trim()) {
+          title = el.textContent.trim();
+          break;
+        }
+      }
+      if (!title) {
+        title = originalFileName.replace(/\.(html|htm)$/i, '') || 'Untitled Work';
+      }
+      // Clean trailing AO3 suffix from <title> if present
+      title = title.replace(/\s*-\s*Archive of Our Own\s*$/i, '').trim();
+
+      // 2. Extract Author
+      let author = '';
+      const authorEl = doc.querySelector("a[rel='author'], .byline a, .byline");
+      if (authorEl && authorEl.textContent.trim()) {
+        author = authorEl.textContent.replace(/^\s*by\s+/i, '').trim();
+      }
+      if (!author) author = 'Unknown Author';
+
+      // 3. Extract Metadata / Summary / Notes for Intro Page
+      const prefaceEl = doc.querySelector('#preface');
+      const metaEl = doc.querySelector('.meta, dl.work.meta.group');
+      let introParts = [];
+
+      if (prefaceEl) {
+        // Clone and remove redundant main title/byline if needed
+        const clone = prefaceEl.cloneNode(true);
+        const h1 = clone.querySelector('h1');
+        if (h1) h1.remove();
+        const byline = clone.querySelector('.byline');
+        if (byline) byline.remove();
+        const xhtml = nodesToXhtml(clone).trim();
+        if (xhtml) introParts.push(xhtml);
+      } else {
+        if (metaEl) {
+          introParts.push(`<div class="meta-block">${nodesToXhtml(metaEl)}</div>`);
+        }
+        const summaryEl = doc.querySelector('#summary, .summary.module');
+        if (summaryEl) {
+          introParts.push(`<div class="summary-block"><h2>Summary</h2>${nodesToXhtml(summaryEl)}</div>`);
+        }
+        const notesEl = doc.querySelector('.notes.module:not(.end)');
+        if (notesEl) {
+          introParts.push(`<div class="notes-block">${nodesToXhtml(notesEl)}</div>`);
+        }
+      }
+
+      const introHtml = introParts.join('\n<hr/>\n').trim();
+
+      // 4. Extract Chapters
+      const chapters = [];
+      const chaptersContainer = doc.querySelector('#chapters');
+
+      if (chaptersContainer) {
+        // Case A: Standard AO3 downloaded HTML multi-chapter structure
+        const directChapterDivs = Array.from(chaptersContainer.querySelectorAll(':scope > div.chapter'));
+        if (directChapterDivs.length > 0) {
+          directChapterDivs.forEach((chDiv, idx) => {
+            const headingEl = chDiv.querySelector('h2.heading, h3.title, .chapter.preface .title, h2, h3');
+            let chTitle = headingEl ? headingEl.textContent.trim().replace(/\s+/g, ' ') : `Chapter ${idx + 1}`;
+            const userstuff = chDiv.querySelector('.userstuff');
+            let bodyXhtml = '';
+            let rawText = '';
+
+            if (userstuff) {
+              const clone = userstuff.cloneNode(true);
+              clone.querySelectorAll('.landmark, h3.landmark').forEach((n) => n.remove());
+              bodyXhtml = nodesToXhtml(clone);
+              rawText = clone.textContent || '';
+            } else {
+              const clone = chDiv.cloneNode(true);
+              if (headingEl) {
+                const hInClone = clone.querySelector('h2.heading, h3.title, .chapter.preface .title, h2, h3');
+                if (hInClone) hInClone.remove();
+              }
+              bodyXhtml = nodesToXhtml(clone);
+              rawText = clone.textContent || '';
+            }
+
+            if (bodyXhtml.trim()) {
+              chapters.push({ title: chTitle, xhtml: bodyXhtml, words: countWords(rawText) });
+            }
+          });
+        } else {
+          // Case B: AO3 "Download as HTML" often puts <div class="meta group"> + <div class="userstuff"> directly inside #chapters
+          const userstuffs = Array.from(chaptersContainer.querySelectorAll(':scope > div.userstuff'));
+          if (userstuffs.length > 1) {
+            const headings = Array.from(chaptersContainer.querySelectorAll(':scope > .meta.group h2.heading, :scope > h2.heading'));
+            userstuffs.forEach((us, idx) => {
+              const chTitle = (headings[idx] && headings[idx].textContent.trim().replace(/\s+/g, ' ')) || `Chapter ${idx + 1}`;
+              const clone = us.cloneNode(true);
+              clone.querySelectorAll('.landmark, h3.landmark').forEach((n) => n.remove());
+              chapters.push({
+                title: chTitle,
+                xhtml: nodesToXhtml(clone),
+                words: countWords(clone.textContent || '')
+              });
+            });
+          } else {
+            // Case C: Single chapter inside #chapters
+            const target = userstuffs[0] || chaptersContainer;
+            const clone = target.cloneNode(true);
+            clone.querySelectorAll('.landmark, h3.landmark').forEach((n) => n.remove());
+            chapters.push({
+              title: 'Chapter 1',
+              xhtml: nodesToXhtml(clone),
+              words: countWords(clone.textContent || '')
+            });
+          }
+        }
+      } else {
+        // Fallback: non-standard HTML layout, use .userstuff or body
+        const fallbackEl = doc.querySelector('.userstuff') || doc.body;
+        const clone = fallbackEl.cloneNode(true);
+        clone.querySelectorAll('script, style, .landmark').forEach((n) => n.remove());
+        chapters.push({
+          title: 'Chapter 1',
+          xhtml: nodesToXhtml(clone),
+          words: countWords(clone.textContent || '')
+        });
+      }
+
+      const totalWords = chapters.reduce((acc, ch) => acc + ch.words, 0);
+
+      // Character sanity check (verify UTF-8 typography survived parsing)
+      const fullText = chapters.map((c) => c.xhtml).join(' ');
+      const foundTypography = [];
+      if (/[’‘]/.test(fullText)) foundTypography.push('curly apostrophes/quotes (’)');
+      if (/[“”]/.test(fullText)) foundTypography.push('curly double quotes (“ ”)');
+      if (/—/.test(fullText)) foundTypography.push('em-dashes (—)');
+      if (/…/.test(fullText)) foundTypography.push('ellipses (…)');
+      if (/[éèêëàâçîïôùûüñ]/i.test(fullText)) foundTypography.push('accented letters (e.g. é)');
+
+      return {
+        title,
+        author,
+        introHtml,
+        chapters,
+        totalWords,
+        foundTypography
+      };
+    }
+
+    // -------------------------------------------------------------------------
+    // EPUB 3 Builder
+    // -------------------------------------------------------------------------
+    function buildStylesheet(indentParagraphs) {
+      return `body {
+  font-family: Georgia, "Times New Roman", serif;
+  line-height: 1.65;
+  margin: 5% 7%;
+  color: #1a1a1a;
+}
+h1, h2, h3 {
+  font-weight: normal;
+  line-height: 1.3;
+}
+h1.book-title {
+  font-size: 1.8em;
+  text-align: center;
+  margin: 1.5em 0 0.4em;
+}
+p.book-author {
+  text-align: center;
+  font-size: 1.1em;
+  font-style: italic;
+  margin: 0 0 2em;
+  text-indent: 0;
+}
+h1.chapter-title {
+  font-size: 1.45em;
+  text-align: center;
+  margin: 1.6em 0 1.4em;
+  padding-bottom: 0.4em;
+  border-bottom: 1px solid #ddd;
+}
+p {
+  margin: 0 0 ${indentParagraphs ? '0.2em' : '0.85em'};
+  text-indent: ${indentParagraphs ? '1.5em' : '0'};
+}
+blockquote {
+  margin: 1em 1.5em;
+  padding-left: 0.9em;
+  border-left: 2px solid #ccc;
+  font-style: italic;
+}
+hr {
+  border: none;
+  border-top: 1px solid #ccc;
+  margin: 1.8em auto;
+  width: 40%;
+}
+.center {
+  text-align: center;
+}
+.meta-block, .summary-block, .notes-block {
+  font-size: 0.92em;
+  margin-bottom: 1.2em;
+}
+dl dt {
+  font-weight: bold;
+  margin-top: 0.5em;
+}
+dl dd {
+  margin: 0 0 0.25em 1em;
+}
+nav ol {
+  padding-left: 1.5em;
+  line-height: 1.8;
+}
+nav a {
+  color: #2b4c7e;
+  text-decoration: none;
+}
+`;
+    }
+
+    function wrapXhtml(title, bodyContent) {
+      return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <title>${escapeXmlText(title)}</title>
+  <link rel="stylesheet" type="text/css" href="style.css"/>
+</head>
+<body>
+${bodyContent}
+</body>
+</html>`;
+    }
+
+    async function generateAndDownloadEpub() {
+      if (!parsedBook) return;
+      if (typeof JSZip === 'undefined') {
+        showNotice('JSZip library failed to load. Please check your internet connection and reload the page.', 'error');
+        return;
+      }
+
+      convertBtn.disabled = true;
+      clearNotice();
+
+      try {
+        const title = metaTitle.value.trim() || parsedBook.title;
+        const author = metaAuthor.value.trim() || parsedBook.author;
+        const filename = sanitizeFilename(metaFilename.value.trim() || title) + '.epub';
+        const includeIntro = optIncludeIntro.checked && Boolean(parsedBook.introHtml);
+        const indentParagraphs = optIndent.checked;
+        const bookId = generateUuid();
+        const modifiedIso = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+        addLog('Packaging EPUB 3 archive...');
+        const zip = new JSZip();
+
+        // 1. mimetype MUST be first and uncompressed (STORE)
+        zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
+
+        // 2. META-INF/container.xml
+        zip.file(
+          'META-INF/container.xml',
+          `<?xml version="1.0" encoding="UTF-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles>
+    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+  </rootfiles>
+</container>`
+        );
+
+        // 3. OEBPS/style.css
+        zip.file('OEBPS/style.css', buildStylesheet(indentParagraphs));
+
+        const manifestItems = [
+          `<item id="css" href="style.css" media-type="text/css"/>`,
+          `<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>`,
+          `<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>`
+        ];
+        const spineItems = [];
+        const navLinks = [];
+        const ncxPoints = [];
+        let playOrder = 1;
+
+        // 4. Optional Intro / Metadata Page
+        if (includeIntro) {
+          const introBody = `<h1 class="book-title">${escapeXmlText(title)}</h1>
+<p class="book-author">by ${escapeXmlText(author)}</p>
+<hr/>
+${parsedBook.introHtml}`;
+          zip.file('OEBPS/intro.xhtml', wrapXhtml(title, introBody));
+          manifestItems.push(`<item id="intro" href="intro.xhtml" media-type="application/xhtml+xml"/>`);
+          spineItems.push(`<itemref idref="intro"/>`);
+          navLinks.push(`<li><a href="intro.xhtml">Work Information</a></li>`);
+          ncxPoints.push(`<navPoint id="np${playOrder}" playOrder="${playOrder}"><navLabel><text>Work Information</text></navLabel><content src="intro.xhtml"/></navPoint>`);
+          playOrder++;
+        }
+
+        // Put EPUB 3 nav page right after intro if multi-chapter
+        if (parsedBook.chapters.length > 1) {
+          spineItems.push(`<itemref idref="nav"/>`);
+        }
+
+        // 5. Chapter XHTML files
+        parsedBook.chapters.forEach((ch, idx) => {
+          const num = String(idx + 1).padStart(3, '0');
+          const id = `ch${num}`;
+          const href = `chapter${num}.xhtml`;
+          const body = `<h1 class="chapter-title">${escapeXmlText(ch.title)}</h1>\n${ch.xhtml}`;
+          zip.file(`OEBPS/${href}`, wrapXhtml(ch.title, body));
+
+          manifestItems.push(`<item id="${id}" href="${href}" media-type="application/xhtml+xml"/>`);
+          spineItems.push(`<itemref idref="${id}"/>`);
+          navLinks.push(`<li><a href="${href}">${escapeXmlText(ch.title)}</a></li>`);
+          ncxPoints.push(`<navPoint id="np${playOrder}" playOrder="${playOrder}"><navLabel><text>${escapeXmlText(ch.title)}</text></navLabel><content src="${href}"/></navPoint>`);
+          playOrder++;
+        });
+
+        // 6. OEBPS/nav.xhtml (EPUB 3 Table of Contents)
+        const navXhtml = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <title>Table of Contents</title>
+  <link rel="stylesheet" type="text/css" href="style.css"/>
+</head>
+<body>
+  <nav epub:type="toc" id="toc">
+    <h1>Contents</h1>
+    <ol>
+      ${navLinks.join('\n      ')}
+    </ol>
+  </nav>
+</body>
+</html>`;
+        zip.file('OEBPS/nav.xhtml', navXhtml);
+
+        // 7. OEBPS/toc.ncx (Legacy compatibility)
+        const tocNcx = `<?xml version="1.0" encoding="UTF-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1" xml:lang="en">
+  <head>
+    <meta name="dtb:uid" content="${bookId}"/>
+    <meta name="dtb:depth" content="1"/>
+    <meta name="dtb:totalPageCount" content="0"/>
+    <meta name="dtb:maxPageNumber" content="0"/>
+  </head>
+  <docTitle><text>${escapeXmlText(title)}</text></docTitle>
+  <docAuthor><text>${escapeXmlText(author)}</text></docAuthor>
+  <navMap>
+    ${ncxPoints.join('\n    ')}
+  </navMap>
+</ncx>`;
+        zip.file('OEBPS/toc.ncx', tocNcx);
+
+        // 8. OEBPS/content.opf
+        const contentOpf = `<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="en">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="bookid">${bookId}</dc:identifier>
+    <dc:title>${escapeXmlText(title)}</dc:title>
+    <dc:creator>${escapeXmlText(author)}</dc:creator>
+    <dc:language>en</dc:language>
+    <meta property="dcterms:modified">${modifiedIso}</meta>
+  </metadata>
+  <manifest>
+    ${manifestItems.join('\n    ')}
+  </manifest>
+  <spine toc="ncx">
+    ${spineItems.join('\n    ')}
+  </spine>
+</package>`;
+        zip.file('OEBPS/content.opf', contentOpf);
+
+        // Generate Blob with standard EPUB MIME type
+        const blob = await zip.generateAsync({
+          type: 'blob',
+          mimeType: 'application/epub+zip',
+          compression: 'DEFLATE',
+          compressionOptions: { level: 6 }
+        });
+
+        // Trigger download (works seamlessly in iOS Safari & desktop browsers)
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        }, 1500);
+
+        addLog(`Done! Downloaded "${filename}" (${(blob.size / 1024).toFixed(1)} KB).`);
+        showNotice(`Successfully created "${filename}".`, 'success');
+      } catch (err) {
+        console.error(err);
+        showNotice('Conversion failed: ' + (err.message || 'Unknown error'), 'error');
+        addLog('Error: ' + (err.message || 'Unknown error'));
+      } finally {
+        convertBtn.disabled = false;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // File Handling & Events
+    // -------------------------------------------------------------------------
+    function handleFile(file) {
+      if (!file) return;
+      if (!/\.(html|htm)$/i.test(file.name) && file.type && !file.type.includes('html')) {
+        showNotice('Please select a valid .html or .htm file downloaded from AO3.', 'error');
+        return;
+      }
+
+      clearNotice();
+      clearLog();
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const text = e.target.result;
+          parsedBook = parseAo3Html(text, file.name);
+
+          metaTitle.value = parsedBook.title;
+          metaAuthor.value = parsedBook.author;
+          metaFilename.value = sanitizeFilename(`${parsedBook.title} - ${parsedBook.author}`);
+          statChapters.textContent = parsedBook.chapters.length;
+          statWords.textContent = parsedBook.totalWords.toLocaleString();
+          statIntro.textContent = parsedBook.introHtml ? 'Yes' : 'No';
+          optIncludeIntro.checked = Boolean(parsedBook.introHtml);
+          optIncludeIntro.disabled = !parsedBook.introHtml;
+
+          addLog(`Loaded "${file.name}" as UTF-8.`);
+          addLog(`Detected ${parsedBook.chapters.length} chapter(s), ~${parsedBook.totalWords.toLocaleString()} words.`);
+          addLog(`Language tag set to English (en).`);
+          if (parsedBook.foundTypography.length > 0) {
+            addLog(`Preserved typography: ${parsedBook.foundTypography.join(', ')}.`);
+          } else {
+            addLog('All punctuation and UTF-8 characters preserved safely.');
+          }
+
+          editorSection.classList.remove('hidden');
+          editorSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } catch (err) {
+          console.error(err);
+          showNotice('Could not parse this HTML file: ' + (err.message || 'Invalid structure'), 'error');
+        }
+      };
+      reader.onerror = function () {
+        showNotice('Failed to read the selected file.', 'error');
+      };
+      // Explicitly decode as UTF-8
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) {
+        handleFile(e.target.files[0]);
+      }
+    });
+
+    ['dragenter', 'dragover'].forEach((evtName) => {
+      dropZone.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.add('drop-zone-active');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach((evtName) => {
+      dropZone.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.remove('drop-zone-active');
+      });
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+      const files = e.dataTransfer && e.dataTransfer.files;
+      if (files && files[0]) {
+        handleFile(files[0]);
+      }
+    });
+
+    convertBtn.addEventListener('click', generateAndDownloadEpub);
+
+    resetBtn.addEventListener('click', () => {
+      parsedBook = null;
+      fileInput.value = '';
+      editorSection.classList.add('hidden');
+      clearNotice();
+      clearLog();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  </script>
+</body>
+</html>
